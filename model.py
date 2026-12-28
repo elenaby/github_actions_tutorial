@@ -1,2 +1,2 @@
 def predict(x):
-    return 2 * x + 1
+    return 3 * x + 1
