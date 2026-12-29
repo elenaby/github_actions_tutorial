@@ -1,4 +1,3 @@
-
 name: Python CI
 
 on:
@@ -8,15 +7,13 @@ on:
     branches: [main]
   workflow_dispatch:
 
-permissions:
-  contents: read
-
 jobs:
+
   test:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Download repository
+      - name: Checkout repository
         uses: actions/checkout@v4
 
       - name: Set up Python
@@ -27,8 +24,50 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements.txt
 
-      - name: Check code quality
+      - name: Run linting
         run: ruff check .
 
-      - name: Run tests
+      - name: Run Python and API tests
         run: python -m pytest -v
+
+  docker:
+    needs: test
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build Docker image
+        run: docker build -t tutorial-api:test .
+
+      - name: Start Docker container
+        run: |
+          docker run -d \
+            --name tutorial-container \
+            -p 8000:8000 \
+            tutorial-api:test
+
+      - name: Wait for API
+        run: |
+          for i in {1..30}; do
+            if curl --fail --silent http://localhost:8000/health; then
+              exit 0
+            fi
+            sleep 2
+          done
+          exit 1
+
+      - name: Test container predictions
+        run: |
+          curl --fail --silent \
+            "http://localhost:8000/predict?value=5" \
+            | python -c 'import json, sys; assert json.load(sys.stdin)["prediction"] == 10.0'
+
+      - name: Show container logs
+        if: always()
+        run: docker logs tutorial-container || true
+
+      - name: Stop and remove container
+        if: always()
+        run: docker rm -f tutorial-container || true
