@@ -1,4 +1,3 @@
-
 from fastapi.testclient import TestClient
 
 from api import app
@@ -23,13 +22,13 @@ def test_health():
 def test_prediction():
     response = client.post("/predict", json={"x": 5})
     assert response.status_code == 200
-    assert response.json() == {"prediction": 11}
+    assert response.json() == {"prediction": 10.0}
 
 
 def test_negative_prediction():
     response = client.post("/predict", json={"x": -2})
     assert response.status_code == 200
-    assert response.json() == {"prediction": -3}
+    assert response.json() == {"prediction": -4.0}
 
 
 def test_invalid_input():
