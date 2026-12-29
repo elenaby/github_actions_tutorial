@@ -1,22 +1,24 @@
-
 name: Python CI
 
 on:
   push:
-    branches: [main]
+    branches:
+      - main
+      - "feature/**"
+
   pull_request:
-    branches: [main]
+    branches:
+      - main
+
   workflow_dispatch:
 
-permissions:
-  contents: read
-
 jobs:
+
   test:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Download repository
+      - name: Checkout repository
         uses: actions/checkout@v4
 
       - name: Set up Python
@@ -27,8 +29,75 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements.txt
 
-      - name: Check code quality
+      - name: Run linting
         run: ruff check .
 
-      - name: Run tests
+      - name: Run Python and API tests
         run: python -m pytest -v
+
+  docker:
+    needs: test
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build Docker image
+        run: docker build -t tutorial-api:test .
+
+      - name: Start Docker container
+        run: |
+          docker run -d \
+            --name tutorial-container \
+            -p 8000:8000 \
+            tutorial-api:test
+
+      - name: Wait for API
+        run: |
+          for i in {1..30}; do
+            if curl --fail --silent http://localhost:8000/health; then
+              echo "API is ready"
+              exit 0
+            fi
+            sleep 2
+          done
+          exit 1
+
+      - name: Test container predictions
+        run: |
+          set -e
+
+          echo "Sending POST prediction request..."
+
+          curl --silent --show-error --fail-with-body \
+            -X POST \
+            -H "Content-Type: application/json" \
+            -d '{"x": 5}' \
+            http://localhost:8000/predict \
+            -o response.json || {
+              cat response.json 2>/dev/null || true
+              exit 1
+            }
+
+          echo "API response:"
+          cat response.json
+
+          python -c '
+          import json
+
+          with open("response.json") as f:
+              response = json.load(f)
+
+          assert response["prediction"] == 10.0, response
+
+          print("Prediction smoke test passed!")
+          '
+
+      - name: Show container logs
+        if: always()
+        run: docker logs tutorial-container || true
+
+      - name: Stop and remove container
+        if: always()
+        run: docker rm -f tutorial-container || true
