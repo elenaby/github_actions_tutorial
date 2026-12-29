@@ -60,9 +60,30 @@ jobs:
 
       - name: Test container predictions
         run: |
-          curl --fail --silent \
+          set -e
+
+          echo "Sending prediction request..."
+
+          curl --silent --show-error --fail-with-body \
             "http://localhost:8000/predict?value=5" \
-            | python -c 'import json, sys; assert json.load(sys.stdin)["prediction"] == 10.0'
+            -o response.json || {
+              cat response.json 2>/dev/null || true
+              exit 1
+            }
+
+          echo "API response:"
+          cat response.json
+
+          python -c '
+          import json
+
+          with open("response.json") as f:
+              response = json.load(f)
+
+          assert response["prediction"] == 10.0, response
+
+          print("Prediction smoke test passed!")
+          '
 
       - name: Show container logs
         if: always()
